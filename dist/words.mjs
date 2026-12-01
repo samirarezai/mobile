@@ -8,6 +8,10 @@ const words = new Map([
   ["ready", "Ready"],
   ["goodbye", "Goodbye"],
   ["good bye", "Goodbye"],
+  ["doorbell", "Doorbell"],
+  ["door bell", "Doorbell"],
+  ["cat", "Cat"],
+  ["meow", "Cat"],
 ]);
 
 let active;
