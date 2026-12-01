@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound Recognition</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111426;color:#f7f6ff;font:1rem/1.5 system-ui}main{max-width:34rem;margin:auto;padding:2rem 1rem}h1{font-size:clamp(2rem,8vw,3rem);line-height:1.1;margin:.25rem 0 1rem}section{background:#20243b;border:1px solid #414764;border-radius:1.2rem;padding:1.2rem}label{display:block;margin:0 0 1rem}input,select,button{font:inherit;border:1px solid #687191;border-radius:.65rem;padding:.65rem;width:100%;margin-top:.25rem}input,select{background:#111426;color:inherit}button{background:#bddaff;color:#111426;font-weight:700;cursor:pointer}audio{width:100%;margin:0 0 1rem}#status{min-height:3em;margin-bottom:0}p{color:#d6d9eb}
+</style>
+<main>
+<h1>Sound Recognition</h1>
+<p>Choose a reference sound and a name. Your phone says the name when it hears a close match.</p>
+<section>
+<label>Demo sound
+<select id="sample"><option>Hello</option><option>Ready</option><option>Goodbye</option></select></label>
+<label>Or choose your own audio file
+<input id="file" type="file" accept="audio/*"></label>
+<audio id="preview" controls preload="metadata" aria-label="Reference sound"></audio>
+<label>Name to say
+<input id="name" type="text" value="Hello" maxlength="80"></label>
+<button id="start" type="button">Start listening</button>
+<p id="status" role="status">Play the reference from another device while your phone listens.</p>
+</section>
+</main>
+<script type="module" src="listen.mjs"></script>
+</html>
