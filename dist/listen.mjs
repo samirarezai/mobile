@@ -6,8 +6,34 @@ const name = document.querySelector("#name");
 const preview = document.querySelector("#preview");
 const start = document.querySelector("#start");
 const status = document.querySelector("#status");
+const test = document.querySelector("#test");
+const input = document.querySelector("#input");
+const level = document.querySelector("#level");
+const result = document.querySelector("#result");
+const replay = document.querySelector("#replay");
+let lastLabel;
 let objectUrl;
 let session;
+
+function say(label) {
+  if (!window.speechSynthesis) return;
+  const speech = new SpeechSynthesisUtterance(label);
+  speech.onerror = event => {
+    if (event.error !== "canceled" && event.error !== "interrupted") {
+      status.textContent = "Speech could not play. Tap Say the name again to retry.";
+    }
+  };
+  speechSynthesis.speak(speech);
+}
+
+function showMatch(label, source) {
+  lastLabel = label;
+  result.textContent = `${source}: ${label}`;
+  result.hidden = false;
+  replay.hidden = !window.speechSynthesis;
+}
+
+replay.addEventListener("click", () => say(lastLabel));
 
 function selectSound() {
   if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -37,7 +63,60 @@ function stop() {
   window.speechSynthesis?.cancel();
   for (const field of [sample, file, name]) field.disabled = false;
   start.textContent = "Start listening";
+  input.hidden = true;
+  test.disabled = false;
 }
+
+async function loadClip(context) {
+  const response = await fetch(preview.src);
+  if (!response.ok) throw new Error("The reference sound could not be loaded.");
+  const decoded = await context.decodeAudioData(await response.arrayBuffer());
+  if (decoded.duration > 5) throw new Error("Choose a clip no longer than five seconds.");
+  const mono = new Float32Array(decoded.length);
+  for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+    decoded.getChannelData(channel).forEach((value, i) => mono[i] += value / decoded.numberOfChannels);
+  }
+  return mono;
+}
+
+function detector(reference) {
+  const recent = [];
+  return samples => {
+    recent.push(feature(samples));
+    if (recent.length > reference.length) recent.shift();
+    return recent.length === reference.length && similarity(reference, recent) >= 0.75;
+  };
+}
+
+test.addEventListener("click", async () => {
+  const label = name.value.trim();
+  if (!label) {
+    status.textContent = "Enter a name to say.";
+    return;
+  }
+  start.disabled = test.disabled = true;
+  for (const field of [sample, file, name]) field.disabled = true;
+  let context;
+  try {
+    context = new AudioContext({ sampleRate: rate });
+    const samples = await loadClip(context);
+    const match = detector(referenceFeatures(samples));
+    for (let i = 0; i + frameSize <= samples.length; i += hop) {
+      if (match(samples.subarray(i, i + frameSize))) {
+        showMatch(label, "Test match");
+        status.textContent = "The test used the selected file. Tap Start listening to try the microphone.";
+        return;
+      }
+    }
+    status.textContent = "No match in the selected clip.";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    if (context) await context.close();
+    start.disabled = test.disabled = false;
+    for (const field of [sample, file, name]) field.disabled = false;
+  }
+});
 
 start.addEventListener("click", async () => {
   if (session) {
@@ -54,11 +133,8 @@ start.addEventListener("click", async () => {
     status.textContent = "Open this page over HTTPS to use the microphone.";
     return;
   }
-  if (!window.speechSynthesis) {
-    status.textContent = "This browser does not support spoken results.";
-    return;
-  }
-  start.disabled = true;
+  start.disabled = test.disabled = true;
+  result.hidden = replay.hidden = true;
   for (const field of [sample, file, name]) field.disabled = true;
   try {
     preview.pause();
@@ -66,18 +142,10 @@ start.addEventListener("click", async () => {
     const pending = { context };
     session = pending;
     await context.resume();
-    const response = await fetch(preview.src);
-    if (!response.ok) throw new Error("The reference sound could not be loaded.");
-    const decoded = await context.decodeAudioData(await response.arrayBuffer());
-    if (decoded.duration > 5) throw new Error("Choose a clip no longer than five seconds.");
-    const mono = new Float32Array(decoded.length);
-    for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
-      decoded.getChannelData(channel).forEach((value, i) => mono[i] += value / decoded.numberOfChannels);
-    }
-    const reference = referenceFeatures(mono);
+    const reference = referenceFeatures(await loadClip(context));
     await context.audioWorklet.addModule("./capture.mjs");
     status.textContent = "Allow microphone access when prompted.";
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
     if (session !== pending) {
       stream.getTracks().forEach(track => track.stop());
       return;
@@ -89,34 +157,38 @@ start.addEventListener("click", async () => {
     mute.gain.value = 0;
     context.createMediaStreamSource(stream).connect(capture).connect(mute).connect(context.destination);
     const frame = new Float32Array(frameSize);
-    const recent = [];
+    const match = detector(reference);
     let previous;
     let lastSpoken = -Infinity;
+    let lastMeterUpdate = -Infinity;
     capture.port.onmessage = ({ data }) => {
+      const now = performance.now();
+      if (now - lastMeterUpdate > 100) {
+        const rms = Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length);
+        level.value = Math.min(1, rms * 8);
+        lastMeterUpdate = now;
+      }
       for (let offset = 0; offset < data.length; offset += hop) {
         const current = data.subarray(offset, offset + hop);
         if (previous) {
           frame.set(previous);
           frame.set(current, hop);
-          recent.push(feature(frame));
-          if (recent.length > reference.length) recent.shift();
-          if (recent.length === reference.length && performance.now() - lastSpoken > 2000 &&
-              similarity(reference, recent) >= 0.78) {
-            lastSpoken = performance.now();
-            recent.length = 0;
-            status.textContent = `Heard: ${label}`;
-            const speech = new SpeechSynthesisUtterance(label);
-            speech.onerror = () => { status.textContent = `Heard ${label}. Speech playback was blocked.`; };
-            speechSynthesis.speak(speech);
+          if (match(frame) && now - lastSpoken > 2000) {
+            lastSpoken = now;
+            showMatch(label, "Heard");
+            say(label);
           }
         }
         previous = current;
       }
     };
+    input.hidden = false;
+    level.value = 0;
     start.textContent = "Stop listening";
     status.textContent = "Listening. Play the reference near your phone.";
   } catch (error) {
     stop();
+    test.disabled = false;
     for (const field of [sample, file, name]) field.disabled = false;
     status.textContent = error.name === "NotAllowedError" ? "Microphone permission was denied." : error.message;
   } finally {
