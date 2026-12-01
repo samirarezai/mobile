@@ -9,22 +9,13 @@ meter{width:100%;height:1.1rem}#result{font-size:1.7rem;font-weight:700;color:#f
 </style>
 <main>
 <h1>Sound Recognition</h1>
-<p>Choose a reference sound and a name. Your phone says the name when it hears a close match.</p>
+<p>Say <strong>Hello</strong>, <strong>Ready</strong>, or <strong>Goodbye</strong> in your own voice.</p>
 <section>
-<label>Demo sound
-<select id="sample"><option>Hello</option><option>Ready</option><option>Goodbye</option></select></label>
-<label>Or choose your own audio file
-<input id="file" type="file" accept="audio/*"></label>
-<audio id="preview" controls preload="metadata" aria-label="Reference sound"></audio>
-<label>Name to say
-<input id="name" type="text" value="Hello" maxlength="80"></label>
 <button id="start" type="button">Start listening</button>
-<button id="test" type="button">Test with selected clip</button>
-<div id="input" hidden><label>Microphone level <meter id="level" min="0" max="1" value="0"></meter></label></div>
 <p id="result" role="status" hidden></p>
 <button id="replay" type="button" hidden>Say the name again</button>
-<p id="status" role="status">Test the selected clip here, or play it from another device while your phone listens.</p>
+<p id="status">Your browser may use an online service to recognize speech.</p>
 </section>
 </main>
-<script type="module" src="listen.mjs"></script>
+<script type="module" src="words.mjs"></script>
 </html>
